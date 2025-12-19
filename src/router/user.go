@@ -11,5 +11,6 @@ func User() chi.Router {
 	r.Get("/", controller.ReadUsers)
 	r.Get("/{id}", controller.ReadUser)
 	r.Post("/", controller.CreateUser)
+	r.Get("/profile", controller.ReadUserProfile)
 	return r
 }

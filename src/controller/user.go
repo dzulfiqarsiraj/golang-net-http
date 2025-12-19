@@ -10,6 +10,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/golang-jwt/jwt/v5"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -130,6 +131,57 @@ func ReadUser(w http.ResponseWriter, r *http.Request) {
 	objectId, err := bson.ObjectIDFromHex(idStr)
 	if err != nil {
 		http.Error(w, "Invalid ID format", http.StatusBadRequest)
+		return
+	}
+
+	filter := bson.D{{Key: "_id", Value: objectId}}
+
+	var user model.User
+	err = collection.FindOne(context.TODO(), filter).Decode(&user)
+	if err != nil {
+		if err == mongo.ErrNoDocuments {
+			http.Error(w, "No documents found", http.StatusNotFound)
+		} else {
+			panic(err)
+		}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(user)
+}
+
+func ReadUserProfile(w http.ResponseWriter, r *http.Request) {
+	// Ambil token dari header
+	tokenStr, err := utils.ExtractToken(r)
+	if err != nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	// Verifikasi token
+	token, err := utils.VerifyToken(tokenStr)
+	if err != nil {
+		http.Error(w, "Invalid token: "+err.Error(), http.StatusUnauthorized)
+		return
+	}
+
+	claims, ok := token.Claims.(jwt.MapClaims)
+	if !ok || !token.Valid {
+		http.Error(w, "Invalid token claims", http.StatusUnauthorized)
+		return
+	}
+
+	userID, ok := claims["_id"].(string)
+	if !ok {
+		http.Error(w, "User ID not found in token", http.StatusUnauthorized)
+		return
+	}
+
+	collection := utils.DB.Collection("users")
+	objectId, err := bson.ObjectIDFromHex(userID)
+	if err != nil {
+		http.Error(w, "Invalid user ID format in token", http.StatusInternalServerError)
 		return
 	}
 

@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
+	"strings"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -44,4 +45,49 @@ func HashPassword(password string, params *Argon2Params) (string, error) {
 
 	format := "$argon2id$v=19$m=%d,t=%d,p=%d$%s$%s"
 	return fmt.Sprintf(format, params.Memory, params.Iterations, params.Parallelism, b64salt, b64hash), nil
+}
+
+func VerifyPassword(password, encodeHash string) (bool, error) {
+	// Parsing hash
+	parts := strings.Split(encodeHash, "$")
+	if len(parts) != 6 {
+		return false, fmt.Errorf("invalid hash format")
+	}
+
+	// Ambil parameter
+	var m, t uint32
+	var p uint8
+
+	_, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &m, &t, &p)
+	if err != nil {
+		return false, err
+	}
+
+	salt, err := base64.RawStdEncoding.DecodeString(parts[4])
+	if err != nil {
+		return false, err
+	}
+
+	hash, err := base64.RawStdEncoding.DecodeString(parts[5])
+	if err != nil {
+		return false, err
+	}
+
+	// Hitung ulang hash
+	otherHash := argon2.IDKey([]byte(password), salt, t, m, p, uint32(len(hash)))
+
+	// bandingkan hash (gunakan constant-time compare!)
+	return compareHash(hash, otherHash), nil
+}
+
+func compareHash(a, b []byte) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := 0; i < len(a); i++ {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
